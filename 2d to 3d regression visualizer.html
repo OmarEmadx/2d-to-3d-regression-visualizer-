@@ -1,0 +1,1134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>2D Simple to 3D Multiple Linear Regression</title>
+
+    <!-- Inter Font for crisp mathematical & UI typography -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+
+    <!-- Three.js r128 -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+
+    <style>
+        * {
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #070b14;
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            color: #f1f5f9;
+        }
+
+        #canvas-container {
+            position: fixed;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            cursor: grab;
+            touch-action: none;
+        }
+
+        #canvas-container:active {
+            cursor: grabbing;
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+
+        .font-mono-math {
+            font-family: 'JetBrains Mono', monospace;
+        }
+
+        /* Custom sleek range slider for the timeline scrubber */
+        input[type="range"].timeline-slider {
+            -webkit-appearance: none;
+            appearance: none;
+            background: transparent;
+            cursor: pointer;
+        }
+
+        input[type="range"].timeline-slider::-webkit-slider-runnable-track {
+            height: 6px;
+            border-radius: 9999px;
+            background: rgba(148, 163, 184, 0.25);
+        }
+
+        input[type="range"].timeline-slider::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            height: 16px;
+            width: 16px;
+            border-radius: 9999px;
+            background: #38bdf8;
+            border: 2px solid #0f172a;
+            box-shadow: 0 0 12px rgba(56, 189, 248, 0.75);
+            margin-top: -5px;
+            transition: transform 0.15s ease;
+        }
+
+        input[type="range"].timeline-slider::-webkit-slider-thumb:hover {
+            transform: scale(1.2);
+        }
+
+        input[type="range"].timeline-slider::-moz-range-track {
+            height: 6px;
+            border-radius: 9999px;
+            background: rgba(148, 163, 184, 0.25);
+        }
+
+        input[type="range"].timeline-slider::-moz-range-thumb {
+            height: 16px;
+            width: 16px;
+            border-radius: 9999px;
+            background: #38bdf8;
+            border: 2px solid #0f172a;
+            box-shadow: 0 0 12px rgba(56, 189, 248, 0.75);
+        }
+
+        .glass-panel {
+            background: rgba(15, 23, 42, 0.72);
+            backdrop-filter: blur(14px);
+            -webkit-backdrop-filter: blur(14px);
+            border: 1px solid rgba(148, 163, 184, 0.16);
+        }
+
+        .term-transition {
+            transition: opacity 0.45s ease, transform 0.45s ease, max-width 0.55s ease;
+        }
+    </style>
+</head>
+<body class="select-none">
+
+    <!-- Fullscreen 3D WebGL Canvas Container -->
+    <div id="canvas-container"></div>
+
+    <!-- Top HUD: Stage Badge, Morphing Equation, and Live R-Squared -->
+    <header class="pointer-events-none fixed top-0 left-0 right-0 z-10 p-3 sm:p-5 flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
+        <!-- Equation & Phase Card -->
+        <div class="pointer-events-auto glass-panel rounded-2xl px-4 py-3 sm:px-5 sm:py-4 shadow-2xl max-w-full sm:max-w-lg">
+            <div class="flex items-center justify-between gap-3 mb-1.5">
+                <div class="flex items-center gap-2">
+                    <span id="phase-dot" class="w-2.5 h-2.5 rounded-full bg-sky-400 shadow-[0_0_8px_#38bdf8]"></span>
+                    <span id="phase-label" class="text-[11px] sm:text-xs font-semibold uppercase tracking-wider text-sky-300">
+                        2D Simple Linear Regression
+                    </span>
+                </div>
+                <span id="r2-badge" class="font-mono-math text-[11px] sm:text-xs px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+                    R² = 0.00
+                </span>
+            </div>
+
+            <!-- Live Morphing Regression Formula -->
+            <div class="font-mono-math text-sm sm:text-lg font-semibold tracking-tight text-slate-100 flex flex-wrap items-baseline gap-x-1">
+                <span class="text-slate-300">Ŷ =</span>
+                <span id="eq-b0" class="text-amber-300">0.00</span>
+                <span class="text-slate-400">+</span>
+                <span id="eq-b1" class="text-sky-300">0.00</span><span class="text-sky-200">X₁</span>
+                <span id="eq-x2-wrapper" class="inline-flex items-baseline gap-x-1 overflow-hidden term-transition opacity-0 max-w-0">
+                    <span class="text-slate-400">+</span>
+                    <span id="eq-b2" class="text-fuchsia-300">0.00</span><span class="text-fuchsia-200">X₂</span>
+                </span>
+            </div>
+
+            <p id="phase-subtitle" class="text-xs text-slate-400 mt-1">
+                Fitting a single line to Y using only predictor X₁.
+            </p>
+        </div>
+
+        <!-- Top-Right Quick Actions -->
+        <div class="pointer-events-auto flex items-center gap-2 self-end sm:self-start">
+            <button id="btn-sync-cam" class="hidden glass-panel hover:bg-slate-800/80 text-sky-300 text-xs font-medium px-3 py-2 rounded-xl transition flex items-center gap-1.5 shadow-lg">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z"/>
+                </svg>
+                Auto Camera
+            </button>
+
+            <button id="btn-new-data" title="Generate new random dataset" class="glass-panel hover:bg-slate-800/80 text-slate-200 text-xs font-medium px-3 py-2 rounded-xl transition flex items-center gap-1.5 shadow-lg">
+                <svg class="w-3.5 h-3.5 text-slate-300" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
+                </svg>
+                <span class="hidden sm:inline">New Data</span>
+            </button>
+
+            <button id="btn-record" title="Record one full animation loop as WebM video" class="glass-panel hover:bg-rose-500/20 border-rose-500/30 text-rose-200 text-xs font-medium px-3 py-2 rounded-xl transition flex items-center gap-1.5 shadow-lg">
+                <span id="rec-dot" class="w-2 h-2 rounded-full bg-rose-500"></span>
+                <span id="rec-label">Record Clip</span>
+            </button>
+        </div>
+    </header>
+
+    <!-- Toast Notification (replaces alert/confirm) -->
+    <div id="toast-box" class="pointer-events-none fixed top-24 left-1/2 -translate-x-1/2 z-30 opacity-0 transition-opacity duration-300">
+        <div id="toast-msg" class="glass-panel px-4 py-2 rounded-xl text-xs sm:text-sm font-medium text-slate-100 shadow-2xl border-sky-400/30">
+            Ready
+        </div>
+    </div>
+
+    <!-- Bottom Controls Dock -->
+    <footer class="pointer-events-none fixed bottom-0 left-0 right-0 z-10 p-3 sm:p-5 flex justify-center">
+        <div class="pointer-events-auto glass-panel rounded-2xl px-4 py-3 sm:px-5 sm:py-3.5 w-full max-w-2xl shadow-2xl flex flex-col gap-2.5">
+
+            <!-- Timeline Scrubber Row -->
+            <div class="flex items-center gap-3">
+                <span id="time-current" class="font-mono-math text-xs text-slate-300 w-10 text-right">0.0s</span>
+                <input id="timeline-slider" type="range" min="0" max="1000" value="0" class="timeline-slider flex-1" aria-label="Animation timeline">
+                <span id="time-total" class="font-mono-math text-xs text-slate-400 w-10">8.0s</span>
+            </div>
+
+            <!-- Buttons & Toggles Row -->
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <!-- Playback Controls -->
+                <div class="flex items-center gap-2">
+                    <button id="btn-play" class="bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold text-xs px-3.5 py-2 rounded-xl transition flex items-center gap-1.5 shadow-md shadow-sky-500/20">
+                        <svg id="icon-pause" class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 24 24">
+                            <path d="M6 5h4v14H6V5zm8 0h4v14h-4V5z"/>
+                        </svg>
+                        <svg id="icon-play" class="w-3.5 h-3.5 hidden" fill="currentColor" viewBox="0 0 24 24">
+                            <path d="M8 5v14l11-7z"/>
+                        </svg>
+                        <span id="play-label">Pause</span>
+                    </button>
+
+                    <button id="btn-replay" title="Restart animation" class="bg-slate-800/80 hover:bg-slate-700/80 text-slate-200 text-xs font-medium px-3 py-2 rounded-xl transition flex items-center gap-1.5 border border-slate-700/60">
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6"/>
+                        </svg>
+                        <span class="hidden sm:inline">Replay</span>
+                    </button>
+                </div>
+
+                <!-- View Toggles & Duration Selector -->
+                <div class="flex items-center gap-2 sm:gap-3 text-xs">
+                    <label class="flex items-center gap-1.5 cursor-pointer text-slate-300 hover:text-white">
+                        <input id="toggle-residuals" type="checkbox" checked class="accent-sky-400 rounded w-3.5 h-3.5">
+                        <span>Residuals</span>
+                    </label>
+
+                    <label class="flex items-center gap-1.5 cursor-pointer text-slate-300 hover:text-white">
+                        <input id="toggle-loop" type="checkbox" checked class="accent-sky-400 rounded w-3.5 h-3.5">
+                        <span>Loop</span>
+                    </label>
+
+                    <select id="select-duration" aria-label="Animation duration" class="bg-slate-800/90 text-slate-200 border border-slate-700/70 rounded-lg px-2 py-1 text-xs focus:outline-none focus:border-sky-400">
+                        <option value="6">6s clip</option>
+                        <option value="8" selected>8s clip</option>
+                        <option value="10">10s clip</option>
+                    </select>
+                </div>
+            </div>
+        </div>
+    </footer>
+
+    <script>
+        /**
+         * 2D Simple -> 3D Multiple Linear Regression Visualizer
+         * Built with Three.js (r128)
+         *
+         * Coordinate mapping:
+         *   Three.js X = Predictor X1 (horizontal)
+         *   Three.js Y = Response Y   (vertical)
+         *   Three.js Z = Predictor X2 (depth)
+         */
+
+        // =========================================================================
+        // 1. GLOBAL STATE & CONFIGURATION
+        // =========================================================================
+        const CONFIG = {
+            numPoints: 48,
+            axisHalfLen: 4.2,
+            planeHalfWidth: 3.9,
+            planeSegments: 24,
+            durationSec: 8.0
+        };
+
+        const state = {
+            isPlaying: true,
+            loop: true,
+            showResiduals: true,
+            progress: 0, // Normalized timeline [0, 1]
+            lastTimestamp: 0,
+            userCameraOverride: false,
+            isDragging: false,
+            prevPointer: { x: 0, y: 0 },
+            // Spherical coordinates for interactive orbit camera
+            spherical: { radius: 12.2, theta: 0, phi: Math.PI / 2 - 0.02 },
+            // Dataset and computed OLS models
+            points: [],
+            ols2D: { b0: 0, b1: 0, r2: 0 },
+            ols3D: { b0: 0, b1: 0, b2: 0, r2: 0 },
+            // Video recording state
+            isRecording: false,
+            mediaRecorder: null,
+            recordedChunks: []
+        };
+
+        // Three.js Scene Objects
+        let scene, camera, renderer;
+        let pointMeshes = [];
+        let residualLines, residualPositions;
+        let regressionPlaneMesh, regressionPlaneGeo, planeWireframeMesh, planeWireframeGeo;
+        let line2DGroup, line2DMesh;
+        let axisX2Group, floorGrid, backGrid;
+        let labelX1, labelY, labelX2;
+        let toastTimer = null;
+
+        // =========================================================================
+        // 2. MATH & EXACT OLS REGRESSION SOLVER
+        // =========================================================================
+
+        /**
+         * Generates a synthetic dataset where Y depends on both X1 and X2,
+         * producing a clear 2D trend and a significantly tighter 3D plane fit.
+         */
+        function generateDataset() {
+            const pts = [];
+            const trueB0 = 0.15;
+            const trueB1 = 0.52;
+            const trueB2 = 0.58;
+
+            function randNormal() {
+                let u = 0, v = 0;
+                while (u === 0) u = Math.random();
+                while (v === 0) v = Math.random();
+                return Math.sqrt(-2.0 * Math.log(u)) * Math.cos(2.0 * Math.PI * v);
+            }
+
+            for (let i = 0; i < CONFIG.numPoints; i++) {
+                const x1 = (Math.random() * 2 - 1) * 3.3;
+                const x2 = (Math.random() * 2 - 1) * 3.3;
+                const noise = randNormal() * 0.42;
+                const y = trueB0 + trueB1 * x1 + trueB2 * x2 + noise;
+                pts.push({ x1, x2, y });
+            }
+
+            state.points = pts;
+            state.ols2D = computeOLS2D(pts);
+            state.ols3D = computeOLS3D(pts);
+        }
+
+        /**
+         * Exact 2D Ordinary Least Squares: Y = b0 + b1 * X1
+         */
+        function computeOLS2D(pts) {
+            const n = pts.length;
+            let sumX = 0, sumY = 0, sumXY = 0, sumXX = 0;
+            for (const p of pts) {
+                sumX += p.x1;
+                sumY += p.y;
+                sumXY += p.x1 * p.y;
+                sumXX += p.x1 * p.x1;
+            }
+            const meanX = sumX / n;
+            const meanY = sumY / n;
+            const denom = (sumXX - n * meanX * meanX) || 1e-8;
+            const b1 = (sumXY - n * meanX * meanY) / denom;
+            const b0 = meanY - b1 * meanX;
+
+            let ssTot = 0, ssRes = 0;
+            for (const p of pts) {
+                const pred = b0 + b1 * p.x1;
+                ssRes += (p.y - pred) ** 2;
+                ssTot += (p.y - meanY) ** 2;
+            }
+            const r2 = ssTot > 0 ? Math.max(0, 1 - ssRes / ssTot) : 0;
+            return { b0, b1, r2 };
+        }
+
+        /**
+         * Exact 3D Ordinary Least Squares: Y = b0 + b1 * X1 + b2 * X2
+         * Solves the 3x3 normal equation (X^T X) beta = X^T y via Gaussian elimination.
+         */
+        function computeOLS3D(pts) {
+            const n = pts.length;
+            let s1 = 0, s2 = 0, sy = 0;
+            let s11 = 0, s22 = 0, s12 = 0;
+            let s1y = 0, s2y = 0;
+
+            for (const p of pts) {
+                s1 += p.x1;
+                s2 += p.x2;
+                sy += p.y;
+                s11 += p.x1 * p.x1;
+                s22 += p.x2 * p.x2;
+                s12 += p.x1 * p.x2;
+                s1y += p.x1 * p.y;
+                s2y += p.x2 * p.y;
+            }
+
+            const M = [
+                [n,   s1,  s2,  sy],
+                [s1,  s11, s12, s1y],
+                [s2,  s12, s22, s2y]
+            ];
+
+            for (let col = 0; col < 3; col++) {
+                let pivotRow = col;
+                for (let row = col + 1; row < 3; row++) {
+                    if (Math.abs(M[row][col]) > Math.abs(M[pivotRow][col])) {
+                        pivotRow = row;
+                    }
+                }
+                [M[col], M[pivotRow]] = [M[pivotRow], M[col]];
+
+                const pivotVal = M[col][col] || 1e-8;
+                for (let j = col; j < 4; j++) M[col][j] /= pivotVal;
+
+                for (let row = 0; row < 3; row++) {
+                    if (row !== col) {
+                        const factor = M[row][col];
+                        for (let j = col; j < 4; j++) {
+                            M[row][j] -= factor * M[col][j];
+                        }
+                    }
+                }
+            }
+
+            const b0 = M[0][3];
+            const b1 = M[1][3];
+            const b2 = M[2][3];
+
+            const meanY = sy / n;
+            let ssTot = 0, ssRes = 0;
+            for (const p of pts) {
+                const pred = b0 + b1 * p.x1 + b2 * p.x2;
+                ssRes += (p.y - pred) ** 2;
+                ssTot += (p.y - meanY) ** 2;
+            }
+            const r2 = ssTot > 0 ? Math.max(0, 1 - ssRes / ssTot) : 0;
+            return { b0, b1, b2, r2 };
+        }
+
+        // Easing helpers
+        function clamp01(x) {
+            return Math.max(0, Math.min(1, x));
+        }
+
+        function smoothstep(edge0, edge1, x) {
+            const t = clamp01((x - edge0) / (edge1 - edge0));
+            return t * t * (3 - 2 * t);
+        }
+
+        function easeInOutCubic(t) {
+            t = clamp01(t);
+            return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+        }
+
+        function lerp(a, b, t) {
+            return a + (b - a) * t;
+        }
+
+        // =========================================================================
+        // 3. THREE.JS SCENE CONSTRUCTION
+        // =========================================================================
+
+        /**
+         * Creates a crisp high-DPI canvas sprite texture for 3D axis labels.
+         */
+        function createAxisLabelSprite(text, colorHex) {
+            const canvas = document.createElement('canvas');
+            canvas.width = 256;
+            canvas.height = 128;
+            const ctx = canvas.getContext('2d');
+
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            ctx.font = '700 64px Inter, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+
+            ctx.shadowColor = 'rgba(7, 11, 20, 0.95)';
+            ctx.shadowBlur = 12;
+            ctx.fillStyle = colorHex;
+            ctx.fillText(text, canvas.width / 2, canvas.height / 2);
+
+            const texture = new THREE.CanvasTexture(canvas);
+            texture.minFilter = THREE.LinearFilter;
+            const material = new THREE.SpriteMaterial({
+                map: texture,
+                transparent: true,
+                depthTest: false
+            });
+            const sprite = new THREE.Sprite(material);
+            sprite.scale.set(1.5, 0.75, 1);
+            return sprite;
+        }
+
+        /**
+         * Builds a sleek axis line with a cone arrowhead.
+         */
+        function createAxisArrow(dirVec, length, colorHex) {
+            const group = new THREE.Group();
+            const mat = new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.9 });
+
+            const shaftGeo = new THREE.CylinderGeometry(0.025, 0.025, length * 2, 12);
+            const shaft = new THREE.Mesh(shaftGeo, mat);
+
+            const coneGeo = new THREE.ConeGeometry(0.11, 0.34, 16);
+            const cone = new THREE.Mesh(coneGeo, mat);
+            cone.position.y = length + 0.14;
+
+            group.add(shaft, cone);
+
+            const up = new THREE.Vector3(0, 1, 0);
+            const quat = new THREE.Quaternion().setFromUnitVectors(up, dirVec.clone().normalize());
+            group.quaternion.copy(quat);
+
+            return group;
+        }
+
+        /**
+         * Initializes the Three.js renderer, lighting, grids, axes, points, and plane.
+         */
+        function initThreeJS() {
+            const container = document.getElementById('canvas-container');
+
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x070b14);
+            scene.fog = new THREE.FogExp2(0x070b14, 0.022);
+
+            const width = container.clientWidth || window.innerWidth;
+            const height = container.clientHeight || window.innerHeight;
+
+            camera = new THREE.PerspectiveCamera(40, width / height, 0.1, 100);
+            camera.position.set(0, 0.1, 12.2);
+
+            renderer = new THREE.WebGLRenderer({
+                antialias: true,
+                alpha: false,
+                preserveDrawingBuffer: true
+            });
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            renderer.setSize(width, height);
+            container.appendChild(renderer.domElement);
+
+            // Lighting for subtle 3D depth on spheres and regression plane
+            const ambientLight = new THREE.AmbientLight(0xffffff, 0.75);
+            scene.add(ambientLight);
+
+            const dirLight1 = new THREE.DirectionalLight(0x7dd3fc, 0.9);
+            dirLight1.position.set(8, 12, 10);
+            scene.add(dirLight1);
+
+            const dirLight2 = new THREE.DirectionalLight(0xe879f9, 0.45);
+            dirLight2.position.set(-10, -4, -8);
+            scene.add(dirLight2);
+
+            // --- GRIDS ---
+            backGrid = new THREE.GridHelper(8.4, 12, 0x1e293b, 0x131d31);
+            backGrid.rotation.x = Math.PI / 2;
+            backGrid.material.transparent = true;
+            backGrid.material.opacity = 0.7;
+            scene.add(backGrid);
+
+            floorGrid = new THREE.GridHelper(8.4, 12, 0x334155, 0x162033);
+            floorGrid.position.y = -3.6;
+            floorGrid.material.transparent = true;
+            floorGrid.material.opacity = 0;
+            scene.add(floorGrid);
+
+            // --- AXES ---
+            const axisX1 = createAxisArrow(new THREE.Vector3(1, 0, 0), CONFIG.axisHalfLen, 0x38bdf8);
+            scene.add(axisX1);
+            labelX1 = createAxisLabelSprite('X₁', '#38bdf8');
+            labelX1.position.set(CONFIG.axisHalfLen + 0.65, -0.35, 0);
+            scene.add(labelX1);
+
+            const axisY = createAxisArrow(new THREE.Vector3(0, 1, 0), CONFIG.axisHalfLen * 0.9, 0xf8fafc);
+            scene.add(axisY);
+            labelY = createAxisLabelSprite('Y', '#f8fafc');
+            labelY.position.set(-0.45, CONFIG.axisHalfLen * 0.9 + 0.55, 0);
+            scene.add(labelY);
+
+            axisX2Group = new THREE.Group();
+            const axisX2Arrow = createAxisArrow(new THREE.Vector3(0, 0, 1), CONFIG.axisHalfLen, 0xe879f9);
+            axisX2Group.add(axisX2Arrow);
+            labelX2 = createAxisLabelSprite('X₂', '#e879f9');
+            labelX2.position.set(0.45, -0.35, CONFIG.axisHalfLen + 0.65);
+            axisX2Group.add(labelX2);
+            scene.add(axisX2Group);
+
+            // --- 2D REGRESSION LINE ---
+            line2DGroup = new THREE.Group();
+            const lineGeo = new THREE.CylinderGeometry(0.055, 0.055, 1, 16);
+            const lineMat = new THREE.MeshBasicMaterial({
+                color: 0xfbbf24,
+                transparent: true,
+                opacity: 1
+            });
+            line2DMesh = new THREE.Mesh(lineGeo, lineMat);
+            line2DGroup.add(line2DMesh);
+            scene.add(line2DGroup);
+
+            // --- 3D REGRESSION PLANE & WIREFRAME ---
+            const segs = CONFIG.planeSegments;
+            regressionPlaneGeo = new THREE.PlaneGeometry(1, 1, segs, segs);
+            const planeMat = new THREE.MeshPhysicalMaterial({
+                color: 0x38bdf8,
+                emissive: 0x1d4ed8,
+                emissiveIntensity: 0.28,
+                roughness: 0.25,
+                metalness: 0.1,
+                transparent: true,
+                opacity: 0.0,
+                side: THREE.DoubleSide,
+                depthWrite: false
+            });
+            regressionPlaneMesh = new THREE.Mesh(regressionPlaneGeo, planeMat);
+            scene.add(regressionPlaneMesh);
+
+            planeWireframeGeo = new THREE.PlaneGeometry(1, 1, 10, 10);
+            const wireMat = new THREE.MeshBasicMaterial({
+                color: 0x7dd3fc,
+                wireframe: true,
+                transparent: true,
+                opacity: 0.0
+            });
+            planeWireframeMesh = new THREE.Mesh(planeWireframeGeo, wireMat);
+            scene.add(planeWireframeMesh);
+
+            // --- DATA POINTS & RESIDUAL LINES ---
+            buildDataMeshes();
+
+            window.addEventListener('resize', onWindowResize);
+        }
+
+        /**
+         * Creates (or rebuilds) the 3D sphere meshes and dynamic residual line segments.
+         */
+        function buildDataMeshes() {
+            for (const m of pointMeshes) {
+                scene.remove(m);
+                m.geometry.dispose();
+                m.material.dispose();
+            }
+            pointMeshes = [];
+
+            if (residualLines) {
+                scene.remove(residualLines);
+                residualLines.geometry.dispose();
+                residualLines.material.dispose();
+            }
+
+            const sphereGeo = new THREE.SphereGeometry(0.115, 20, 20);
+            for (let i = 0; i < state.points.length; i++) {
+                const mat = new THREE.MeshStandardMaterial({
+                    color: 0x38bdf8,
+                    emissive: 0x0284c7,
+                    emissiveIntensity: 0.45,
+                    roughness: 0.2,
+                    metalness: 0.2
+                });
+                const mesh = new THREE.Mesh(sphereGeo, mat);
+                scene.add(mesh);
+                pointMeshes.push(mesh);
+            }
+
+            residualPositions = new Float32Array(state.points.length * 2 * 3);
+            const resGeo = new THREE.BufferGeometry();
+            resGeo.setAttribute('position', new THREE.BufferAttribute(residualPositions, 3));
+            const resMat = new THREE.LineBasicMaterial({
+                color: 0xfb7185,
+                transparent: true,
+                opacity: 0.65
+            });
+            residualLines = new THREE.LineSegments(resGeo, resMat);
+            scene.add(residualLines);
+        }
+
+        function onWindowResize() {
+            const container = document.getElementById('canvas-container');
+            const w = container.clientWidth || window.innerWidth;
+            const h = container.clientHeight || window.innerHeight;
+            camera.aspect = w / h;
+            camera.updateProjectionMatrix();
+            renderer.setSize(w, h);
+        }
+
+        // =========================================================================
+        // 4. ANIMATION CHOREOGRAPHY (TIMELINE 0.0 -> 1.0)
+        // =========================================================================
+
+        /**
+         * Updates all 3D geometry, camera, and HUD elements for normalized progress t in [0, 1].
+         */
+        function updateSceneForProgress(t) {
+            const camOrbitT = easeInOutCubic(smoothstep(0.20, 0.50, t));
+            const axisFadeT = smoothstep(0.24, 0.46, t);
+            const morphT = easeInOutCubic(smoothstep(0.36, 0.76, t));
+            const showcaseOrbitT = smoothstep(0.74, 1.0, t);
+
+            // Smoothly interpolate regression parameters from 2D OLS -> 3D OLS
+            const b0 = lerp(state.ols2D.b0, state.ols3D.b0, morphT);
+            const b1 = lerp(state.ols2D.b1, state.ols3D.b1, morphT);
+            const b2 = lerp(0, state.ols3D.b2, morphT);
+            const currentR2 = lerp(state.ols2D.r2, state.ols3D.r2, morphT);
+
+            // --- 1. UPDATE DATA POINTS & RESIDUALS ---
+            const posArr = residualPositions;
+            for (let i = 0; i < state.points.length; i++) {
+                const pt = state.points[i];
+                const px = pt.x1;
+                const py = pt.y;
+                const pz = pt.x2 * morphT;
+
+                const mesh = pointMeshes[i];
+                mesh.position.set(px, py, pz);
+
+                const yHat = b0 + b1 * px + b2 * pz;
+                const isAbove = py >= yHat;
+                mesh.material.color.setHex(isAbove ? 0x38bdf8 : 0xa78bfa);
+                mesh.material.emissive.setHex(isAbove ? 0x0284c7 : 0x6d28d9);
+
+                const idx = i * 6;
+                posArr[idx]     = px;
+                posArr[idx + 1] = py;
+                posArr[idx + 2] = pz;
+                posArr[idx + 3] = px;
+                posArr[idx + 4] = yHat;
+                posArr[idx + 5] = pz;
+            }
+            residualLines.geometry.attributes.position.needsUpdate = true;
+            residualLines.visible = state.showResiduals;
+
+            // --- 2. UPDATE 2D REGRESSION LINE ---
+            const xStart = -CONFIG.planeHalfWidth;
+            const xEnd = CONFIG.planeHalfWidth;
+            const yStart = b0 + b1 * xStart;
+            const yEnd = b0 + b1 * xEnd;
+
+            const p1 = new THREE.Vector3(xStart, yStart, 0);
+            const p2 = new THREE.Vector3(xEnd, yEnd, 0);
+            const dir = new THREE.Vector3().subVectors(p2, p1);
+            const len = dir.length();
+
+            line2DMesh.position.copy(p1).addScaledVector(dir, 0.5);
+            line2DMesh.scale.set(1, len, 1);
+            line2DMesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
+            line2DMesh.material.opacity = clamp01(1 - morphT * 1.6);
+            line2DGroup.visible = line2DMesh.material.opacity > 0.01;
+
+            // --- 3. UPDATE 3D REGRESSION PLANE & WIREFRAME ---
+            const halfW = CONFIG.planeHalfWidth;
+            const halfD = lerp(0.05, CONFIG.planeHalfWidth, morphT);
+
+            updatePlaneVertices(regressionPlaneGeo, halfW, halfD, b0, b1, b2);
+            updatePlaneVertices(planeWireframeGeo, halfW, halfD, b0, b1, b2);
+
+            regressionPlaneMesh.material.opacity = lerp(0.0, 0.36, smoothstep(0.05, 0.55, morphT));
+            planeWireframeMesh.material.opacity = lerp(0.0, 0.42, smoothstep(0.08, 0.60, morphT));
+
+            // --- 4. UPDATE GRIDS & X2 AXIS VISIBILITY ---
+            backGrid.material.opacity = lerp(0.7, 0.14, camOrbitT);
+            floorGrid.material.opacity = lerp(0.0, 0.65, axisFadeT);
+
+            axisX2Group.visible = axisFadeT > 0.01;
+            const zScale = Math.max(0.001, axisFadeT);
+            axisX2Group.scale.set(1, 1, zScale);
+            axisX2Group.traverse(child => {
+                if (child.material) {
+                    child.material.opacity = axisFadeT * 0.95;
+                }
+            });
+
+            // --- 5. AUTOMATED CHOREOGRAPHED CAMERA ---
+            if (!state.userCameraOverride) {
+                const baseTheta = lerp(0, 0.78, camOrbitT);
+                const extraTheta = showcaseOrbitT * 0.52;
+                const theta = baseTheta + extraTheta;
+
+                const phi = lerp(Math.PI / 2 - 0.01, 1.12, camOrbitT);
+                const radius = lerp(12.2, 13.4, camOrbitT);
+
+                state.spherical.radius = radius;
+                state.spherical.theta = theta;
+                state.spherical.phi = phi;
+                applySphericalCamera();
+            }
+
+            // --- 6. UPDATE HUD TEXT & EQUATION ---
+            updateHUD(t, morphT, b0, b1, b2, currentR2);
+        }
+
+        /**
+         * Updates vertex positions of a PlaneGeometry to match y = b0 + b1*x + b2*z.
+         */
+        function updatePlaneVertices(geometry, halfW, halfD, b0, b1, b2) {
+            const pos = geometry.attributes.position;
+            const uv = geometry.attributes.uv;
+            for (let i = 0; i < pos.count; i++) {
+                const u = uv.getX(i) * 2 - 1;
+                const v = uv.getY(i) * 2 - 1;
+                const x = u * halfW;
+                const z = v * halfD;
+                const y = b0 + b1 * x + b2 * z;
+                pos.setXYZ(i, x, y, z);
+            }
+            pos.needsUpdate = true;
+            geometry.computeVertexNormals();
+        }
+
+        /**
+         * Applies spherical coordinates to Three.js camera looking at the origin.
+         */
+        function applySphericalCamera() {
+            const { radius, theta, phi } = state.spherical;
+            const clampedPhi = Math.max(0.18, Math.min(Math.PI - 0.18, phi));
+            camera.position.x = radius * Math.sin(clampedPhi) * Math.sin(theta);
+            camera.position.y = radius * Math.cos(clampedPhi);
+            camera.position.z = radius * Math.sin(clampedPhi) * Math.cos(theta);
+            camera.lookAt(0, 0, 0);
+        }
+
+        /**
+         * Updates the floating HUD formula, phase description, R^2 badge, and slider.
+         */
+        function updateHUD(t, morphT, b0, b1, b2, r2) {
+            const fmt = (v) => (v >= 0 ? v.toFixed(2) : `(${v.toFixed(2)})`);
+            document.getElementById('eq-b0').textContent = b0.toFixed(2);
+            document.getElementById('eq-b1').textContent = fmt(b1);
+            document.getElementById('eq-b2').textContent = fmt(b2);
+            document.getElementById('r2-badge').textContent = `R² = ${r2.toFixed(2)}`;
+
+            const x2Wrap = document.getElementById('eq-x2-wrapper');
+            if (morphT > 0.08) {
+                x2Wrap.style.opacity = clamp01((morphT - 0.08) * 2.5);
+                x2Wrap.style.maxWidth = '200px';
+            } else {
+                x2Wrap.style.opacity = 0;
+                x2Wrap.style.maxWidth = '0px';
+            }
+
+            const labelEl = document.getElementById('phase-label');
+            const subEl = document.getElementById('phase-subtitle');
+            const dotEl = document.getElementById('phase-dot');
+
+            if (t < 0.22) {
+                labelEl.textContent = 'Phase 1 · 2D Simple Linear Regression';
+                labelEl.className = 'text-[11px] sm:text-xs font-semibold uppercase tracking-wider text-sky-300';
+                dotEl.className = 'w-2.5 h-2.5 rounded-full bg-sky-400 shadow-[0_0_8px_#38bdf8]';
+                subEl.textContent = 'Fitting a single line to Y using only predictor X₁.';
+            } else if (t < 0.42) {
+                labelEl.textContent = 'Phase 2 · Introducing 2nd Predictor (X₂)';
+                labelEl.className = 'text-[11px] sm:text-xs font-semibold uppercase tracking-wider text-fuchsia-300';
+                dotEl.className = 'w-2.5 h-2.5 rounded-full bg-fuchsia-400 shadow-[0_0_8px_#e879f9]';
+                subEl.textContent = 'Rotating into 3D space to reveal the new X₂ feature dimension.';
+            } else if (t < 0.76) {
+                labelEl.textContent = 'Phase 3 · Line Extrudes into Plane';
+                labelEl.className = 'text-[11px] sm:text-xs font-semibold uppercase tracking-wider text-amber-300';
+                dotEl.className = 'w-2.5 h-2.5 rounded-full bg-amber-400 shadow-[0_0_8px_#fbbf24]';
+                subEl.textContent = 'Points spread along X₂ as the line morphs into a 3D OLS plane.';
+            } else {
+                labelEl.textContent = 'Phase 4 · 3D Multiple Linear Regression';
+                labelEl.className = 'text-[11px] sm:text-xs font-semibold uppercase tracking-wider text-emerald-300';
+                dotEl.className = 'w-2.5 h-2.5 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399]';
+                subEl.textContent = 'Adding X₂ shrinks residuals and boosts explained variance (R²).';
+            }
+
+            // Update timeline slider and readout
+            const slider = document.getElementById('timeline-slider');
+            slider.value = Math.round(t * 1000);
+            document.getElementById('time-current').textContent = `${(t * CONFIG.durationSec).toFixed(1)}s`;
+            document.getElementById('time-total').textContent = `${CONFIG.durationSec.toFixed(1)}s`;
+        }
+
+        // =========================================================================
+        // 5. INTERACTIVE ORBIT CONTROLS (MOUSE & TOUCH)
+        // =========================================================================
+
+        function setupCameraInteractions() {
+            const container = document.getElementById('canvas-container');
+            const syncBtn = document.getElementById('btn-sync-cam');
+
+            function startDrag(x, y) {
+                state.isDragging = true;
+                state.prevPointer.x = x;
+                state.prevPointer.y = y;
+                if (!state.userCameraOverride) {
+                    state.userCameraOverride = true;
+                    syncBtn.classList.remove('hidden');
+                }
+            }
+
+            function moveDrag(x, y) {
+                if (!state.isDragging) return;
+                const dx = x - state.prevPointer.x;
+                const dy = y - state.prevPointer.y;
+                state.prevPointer.x = x;
+                state.prevPointer.y = y;
+
+                state.spherical.theta -= dx * 0.0075;
+                state.spherical.phi = Math.max(0.2, Math.min(Math.PI - 0.2, state.spherical.phi - dy * 0.0075));
+                applySphericalCamera();
+            }
+
+            function endDrag() {
+                state.isDragging = false;
+            }
+
+            // Mouse events
+            container.addEventListener('mousedown', (e) => startDrag(e.clientX, e.clientY));
+            window.addEventListener('mousemove', (e) => moveDrag(e.clientX, e.clientY));
+            window.addEventListener('mouseup', endDrag);
+
+            // Scroll wheel zoom
+            container.addEventListener('wheel', (e) => {
+                e.preventDefault();
+                if (!state.userCameraOverride) {
+                    state.userCameraOverride = true;
+                    syncBtn.classList.remove('hidden');
+                }
+                state.spherical.radius = Math.max(6.5, Math.min(24, state.spherical.radius + e.deltaY * 0.01));
+                applySphericalCamera();
+            }, { passive: false });
+
+            // Touch events
+            container.addEventListener('touchstart', (e) => {
+                if (e.touches.length === 1) {
+                    startDrag(e.touches[0].clientX, e.touches[0].clientY);
+                }
+            }, { passive: true });
+
+            container.addEventListener('touchmove', (e) => {
+                if (e.touches.length === 1) {
+                    moveDrag(e.touches[0].clientX, e.touches[0].clientY);
+                }
+            }, { passive: true });
+
+            container.addEventListener('touchend', endDrag);
+
+            // Restore automated camera
+            syncBtn.addEventListener('click', () => {
+                state.userCameraOverride = false;
+                syncBtn.classList.add('hidden');
+                showToast('Returned to automated camera');
+            });
+        }
+
+        // =========================================================================
+        // 6. UI CONTROLS & BUILT-IN WEBM VIDEO RECORDER
+        // =========================================================================
+
+        function showToast(message) {
+            const box = document.getElementById('toast-box');
+            const msg = document.getElementById('toast-msg');
+            msg.textContent = message;
+            box.style.opacity = '1';
+            if (toastTimer) clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => {
+                box.style.opacity = '0';
+            }, 2600);
+        }
+
+        function setPlayState(playing) {
+            state.isPlaying = playing;
+            document.getElementById('play-label').textContent = playing ? 'Pause' : 'Play';
+            document.getElementById('icon-pause').classList.toggle('hidden', !playing);
+            document.getElementById('icon-play').classList.toggle('hidden', playing);
+        }
+
+        function startRecordingClip() {
+            if (state.isRecording) return;
+
+            try {
+                const canvas = renderer.domElement;
+                if (!canvas.captureStream || typeof MediaRecorder === 'undefined') {
+                    showToast('Video recording is not supported in this browser.');
+                    return;
+                }
+
+                const stream = canvas.captureStream(60);
+                const mimeTypes = [
+                    'video/webm;codecs=vp9',
+                    'video/webm;codecs=vp8',
+                    'video/webm'
+                ];
+                let selectedMime = '';
+                for (const mime of mimeTypes) {
+                    if (MediaRecorder.isTypeSupported(mime)) {
+                        selectedMime = mime;
+                        break;
+                    }
+                }
+
+                const options = selectedMime ? { mimeType: selectedMime, videoBitsPerSecond: 6000000 } : {};
+                state.recordedChunks = [];
+                state.mediaRecorder = new MediaRecorder(stream, options);
+
+                state.mediaRecorder.ondataavailable = (e) => {
+                    if (e.data && e.data.size > 0) {
+                        state.recordedChunks.push(e.data);
+                    }
+                };
+
+                state.mediaRecorder.onstop = () => {
+                    const blob = new Blob(state.recordedChunks, { type: selectedMime || 'video/webm' });
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.href = url;
+                    a.download = `regression-2d-to-3d-${CONFIG.durationSec}s.webm`;
+                    document.body.appendChild(a);
+                    a.click();
+                    document.body.removeChild(a);
+                    setTimeout(() => URL.revokeObjectURL(url), 5000);
+
+                    state.isRecording = false;
+                    document.getElementById('rec-label').textContent = 'Record Clip';
+                    document.getElementById('rec-dot').classList.remove('animate-ping');
+                    showToast('Clip downloaded (.webm)');
+                };
+
+                // Reset animation to 0 and lock automated camera for a clean capture
+                state.userCameraOverride = false;
+                document.getElementById('btn-sync-cam').classList.add('hidden');
+                state.progress = 0;
+                updateSceneForProgress(0);
+                setPlayState(true);
+
+                state.isRecording = true;
+                document.getElementById('rec-label').textContent = 'Recording...';
+                document.getElementById('rec-dot').classList.add('animate-ping');
+                state.mediaRecorder.start();
+                showToast(`Recording ${CONFIG.durationSec}s clip...`);
+            } catch (err) {
+                console.error('Recording error:', err);
+                state.isRecording = false;
+                showToast('Could not start video recording.');
+            }
+        }
+
+        function stopRecordingClip() {
+            if (state.isRecording && state.mediaRecorder && state.mediaRecorder.state !== 'inactive') {
+                state.mediaRecorder.stop();
+            }
+        }
+
+        function setupUIControls() {
+            const playBtn = document.getElementById('btn-play');
+            const replayBtn = document.getElementById('btn-replay');
+            const slider = document.getElementById('timeline-slider');
+            const residualsToggle = document.getElementById('toggle-residuals');
+            const loopToggle = document.getElementById('toggle-loop');
+            const durationSelect = document.getElementById('select-duration');
+            const newDataBtn = document.getElementById('btn-new-data');
+            const recordBtn = document.getElementById('btn-record');
+
+            playBtn.addEventListener('click', () => {
+                if (!state.isPlaying && state.progress >= 0.999) {
+                    state.progress = 0;
+                }
+                setPlayState(!state.isPlaying);
+            });
+
+            replayBtn.addEventListener('click', () => {
+                state.progress = 0;
+                state.userCameraOverride = false;
+                document.getElementById('btn-sync-cam').classList.add('hidden');
+                setPlayState(true);
+                updateSceneForProgress(0);
+            });
+
+            slider.addEventListener('input', (e) => {
+                state.progress = Number(e.target.value) / 1000;
+                setPlayState(false);
+                updateSceneForProgress(state.progress);
+            });
+
+            residualsToggle.addEventListener('change', (e) => {
+                state.showResiduals = e.target.checked;
+                updateSceneForProgress(state.progress);
+            });
+
+            loopToggle.addEventListener('change', (e) => {
+                state.loop = e.target.checked;
+            });
+
+            durationSelect.addEventListener('change', (e) => {
+                CONFIG.durationSec = parseFloat(e.target.value);
+                document.getElementById('time-total').textContent = `${CONFIG.durationSec.toFixed(1)}s`;
+                showToast(`Clip duration set to ${CONFIG.durationSec}s`);
+            });
+
+            newDataBtn.addEventListener('click', () => {
+                generateDataset();
+                buildDataMeshes();
+                updateSceneForProgress(state.progress);
+                showToast(`New dataset · 2D R²=${state.ols2D.r2.toFixed(2)} → 3D R²=${state.ols3D.r2.toFixed(2)}`);
+            });
+
+            recordBtn.addEventListener('click', () => {
+                if (state.isRecording) {
+                    stopRecordingClip();
+                } else {
+                    startRecordingClip();
+                }
+            });
+        }
+
+        // =========================================================================
+        // 7. MAIN ANIMATION LOOP & INITIALIZATION
+        // =========================================================================
+
+        function animate(timestamp) {
+            requestAnimationFrame(animate);
+
+            if (!state.lastTimestamp) state.lastTimestamp = timestamp;
+            const dt = Math.min(0.05, (timestamp - state.lastTimestamp) / 1000);
+            state.lastTimestamp = timestamp;
+
+            if (state.isPlaying) {
+                state.progress += dt / CONFIG.durationSec;
+
+                if (state.progress >= 1.0) {
+                    if (state.isRecording) {
+                        state.progress = 1.0;
+                        updateSceneForProgress(1.0);
+                        renderer.render(scene, camera);
+                        stopRecordingClip();
+                        setPlayState(false);
+                        return;
+                    } else if (state.loop) {
+                        state.progress = state.progress % 1.0;
+                    } else {
+                        state.progress = 1.0;
+                        setPlayState(false);
+                    }
+                }
+            }
+
+            updateSceneForProgress(state.progress);
+            renderer.render(scene, camera);
+        }
+
+        window.onload = function () {
+            try {
+                generateDataset();
+                initThreeJS();
+                setupCameraInteractions();
+                setupUIControls();
+                updateSceneForProgress(0);
+                requestAnimationFrame(animate);
+            } catch (err) {
+                console.error('Initialization failed:', err);
+                showToast('WebGL initialization error. Please refresh.');
+            }
+        };
+    </script>
+</body>
+</html>
